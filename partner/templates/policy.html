@@ -1,0 +1,2 @@
+{% set title = t(kind + '_title') %}{% extends 'base.html' %}
+{% block content %}<section><p>{{ t(kind + '_body') }}</p>{% if kind == 'privacy' %}<ul>{% for scope in scopes %}<li><code>{{ scope }}</code> · {{ t('scope_' + scope) }}</li>{% endfor %}</ul>{% endif %}</section>{% endblock %}

@@ -5,3 +5,6 @@ textarea{display:block;width:100%;font:14px ui-monospace,monospace;padding:12px;
 
 .avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
 input[type="checkbox"] { width: auto; margin-right: .5rem; }
+.facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px}.facts dt{color:#757080}.facts dd{margin:0;overflow-wrap:anywhere}
+form.inline{display:inline}button.small{padding:4px 10px;font-size:13px;border-radius:10px}li{margin:6px 0}
+.badge{font-size:12px;font-weight:600;background:#f5eee0;color:#7a5a1e;border-radius:8px;padding:2px 8px;margin-left:6px;vertical-align:middle}

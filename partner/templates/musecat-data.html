@@ -1,0 +1,38 @@
+{% set title = t('read_' + kind) if kind != 'arcade' else t('arcade_lookup') %}{% extends 'base.html' %}
+{% macro arcade_button(id) %}{% if arcade_read and id %}<form class="inline" action="/musecat/arcade" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="id" value="{{ id }}"><button class="secondary small">{{ t('view_arcade') }}</button></form>{% endif %}{% endmacro %}
+{% block content %}
+<section>
+{% if kind == 'profile' %}
+  {% if profile.picture %}<img class="avatar" src="{{ profile.picture }}" alt="{{ t('profile_image') }}" referrerpolicy="no-referrer">{% endif %}
+  <h2>{{ profile.nickname or profile.preferred_username or t('musecat_user') }}</h2>
+  <dl class="facts">
+    {% if profile.preferred_username %}<dt>@</dt><dd>{{ profile.preferred_username }}</dd>{% endif %}
+    {% if profile.musecat_level is not none %}<dt>{{ t('level') }}</dt><dd>{{ profile.musecat_level }}</dd>{% endif %}
+    {% if profile.musecat_country %}<dt>{{ t('country') }}</dt><dd>{{ profile.musecat_country }}</dd>{% endif %}
+    {% if profile.profile %}<dt>{{ t('profile_link') }}</dt><dd><a href="{{ profile.profile }}" rel="noreferrer">{{ profile.profile }}</a></dd>{% endif %}
+  </dl>
+{% elif kind == 'games' %}
+  <ul>{% for game in data.get('items') or [] if game is mapping %}<li>{{ game.name or game.id }}{% if game.short_name %} ({{ game.short_name }}){% endif %}</li>{% else %}<li>{{ t('no_items') }}</li>{% endfor %}</ul>
+{% elif kind == 'favorites' %}
+  <ol>{% for arcade in data.get('items') or [] if arcade is mapping %}<li>{{ arcade.name }}{% if arcade.country %} · {{ arcade.country }}{% endif %}{% if arcade.address %} · {{ arcade.address }}{% endif %}{% if arcade.closed %} · {{ t('closed') }}{% endif %} {{ arcade_button(arcade.id) }}</li>{% else %}<li>{{ t('no_items') }}</li>{% endfor %}</ol>
+{% elif kind == 'visits' %}
+  <div class="stats"><div><span>{{ t('total_visits') }}</span><strong>{{ data.get('total_visits', '—') }}</strong></div><div><span>{{ t('distinct_arcades') }}</span><strong>{{ data.get('distinct_arcades', '—') }}</strong></div></div>
+  <h3>{{ t('countries') }}</h3><ul>{% for c in data.get('countries') or [] if c is mapping %}<li>{{ c.country }} · {{ t('arcade_count', count=c.arcade_count) }} · {{ t('visit_count', count=c.visit_count) }}</li>{% else %}<li>{{ t('no_items') }}</li>{% endfor %}</ul>
+  <h3>{{ t('arcades') }}</h3><ul>{% for a in data.get('arcades') or [] if a is mapping %}<li>{{ a.name }}{% if a.country %} · {{ a.country }}{% endif %} · {{ t('visit_count', count=a.visit_count) }}{% if a.last_visit_day %} · {{ t('last_visit_day', day=a.last_visit_day) }}{% endif %} {{ arcade_button(a.id) }}</li>{% else %}<li>{{ t('no_items') }}</li>{% endfor %}</ul>
+{% elif kind == 'nearby' %}
+  <p class="notice">{{ t('preview_only') }} · {{ t('nearby_hint') }}</p>
+  {% if unavailable %}<p>{{ t('nearby_unavailable') }}</p>{% else %}
+  {% set items = data if data is sequence and data is not mapping and data is not string else (data.get('items') or []) %}
+  <ul>{% for item in items if item is mapping %}{% set basic = item.get('basic') if item.get('basic') is mapping else item %}<li>{{ basic.get('name') or item.get('id') }}{% if item.get('distance') is number %} · {{ '%.1f'|format(item.get('distance')) }} km{% endif %} {{ arcade_button(item.get('id')) }}</li>{% else %}<li>{{ t('no_items') }}</li>{% endfor %}</ul>
+  {% endif %}
+{% elif kind == 'arcade' %}
+  {% set basic = data.get('basic') if data.get('basic') is mapping else {} %}
+  {% set admin = data.get('admin') if data.get('admin') is mapping else {} %}
+  <h2>{{ basic.get('name') or admin.get('id') }}</h2>
+  <p>{{ basic.get('address') or '' }}{% if admin.get('country') %} · {{ admin.get('country') }}{% endif %}{% if admin.get('closed') %} · {{ t('closed') }}{% endif %}</p>
+  {% set game = data.get('game') if data.get('game') is mapping else {} %}
+  <h3>{{ t('games_at_arcade') }}</h3><ul>{% for item in game.get('items') or [] if item is mapping and item.get('version') is mapping %}<li>{{ item.version.get({'ko': 'kr', 'ja': 'jp'}.get(locale, 'en')) or item.version.get('en') or item.version.get('id') }}</li>{% else %}<li>{{ t('no_items') }}</li>{% endfor %}</ul>
+{% endif %}
+{% if data is not none %}<details><summary>{{ t('raw_data') }}</summary><pre>{{ data|tojson(indent=2) }}</pre></details>{% endif %}
+</section>
+{% endblock %}

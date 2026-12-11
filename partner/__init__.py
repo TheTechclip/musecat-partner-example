@@ -5,9 +5,26 @@ from urllib.parse import urlsplit
 
 from flask import Flask, request
 
-from .common import ProtocolError, csrf
+from .common import PILOT_SCOPES, ProtocolError, csrf
 from .storage import Ledger
 from .i18n import init_i18n
+
+DEFAULT_SCOPES = "openid profile games:read favorites:read visits:read arcade:read"
+
+
+def requested_scopes(value):
+    """Parse MUSECAT_SCOPES: a duplicate-free subset of the pilot scopes with openid."""
+    scopes = value.split()
+    if (
+        "openid" not in scopes
+        or len(set(scopes)) != len(scopes)
+        or not set(scopes) <= set(PILOT_SCOPES)
+    ):
+        raise ValueError(
+            "MUSECAT_SCOPES must include openid and only use: " + " ".join(PILOT_SCOPES)
+        )
+    # Keep a stable, documented order regardless of configuration order.
+    return " ".join(scope for scope in PILOT_SCOPES if scope in scopes)
 
 
 def create_app(overrides=None):
@@ -15,15 +32,8 @@ def create_app(overrides=None):
     app.json.ensure_ascii = False
     names = [
         "PARTNER_ORIGIN",
-        "PARTNER_ID",
-        "PARTNER_OAUTH_CLIENT_ID",
-        "PARTNER_OAUTH_CLIENT_SECRET",
-        "MUSECAT_TO_PARTNER_KEY",
-        "PARTNER_TO_MUSECAT_KEY",
+        "MUSECAT_CLIENT_ID",
         "MUSECAT_CLIENT_SECRET",
-        "MUSECAT_LOGIN_CLIENT_ID",
-        "MUSECAT_LOGIN_CLIENT_SECRET",
-        "DEMO_PASSWORD",
         "SESSION_SECRET",
         "DATA_KEY",
     ]
@@ -35,17 +45,11 @@ def create_app(overrides=None):
         MUSECAT_WEB_ORIGIN=os.environ.get(
             "MUSECAT_WEB_ORIGIN", "https://preview.musecat.app"
         ).rstrip("/"),
+        MUSECAT_SCOPES=os.environ.get("MUSECAT_SCOPES", DEFAULT_SCOPES),
         DATA_DIR=os.environ.get("DATA_DIR", "/data"),
         MAX_CONTENT_LENGTH=16384,
     )
     app.config.update(overrides or {})
-    app.config.setdefault(
-        "MUSECAT_TO_PARTNER_PREVIOUS_KEY",
-        os.environ.get("MUSECAT_TO_PARTNER_PREVIOUS_KEY", ""),
-    )
-    app.config.setdefault(
-        "PREVIOUS_KEY_EXPIRES_AT", int(os.environ.get("PREVIOUS_KEY_EXPIRES_AT", "0"))
-    )
     for name in ["PARTNER_ORIGIN", "MUSECAT_ISSUER", "MUSECAT_WEB_ORIGIN"]:
         parsed = urlsplit(app.config[name])
         local_origin = (
@@ -66,19 +70,13 @@ def create_app(overrides=None):
                 name
                 + " must be an HTTPS origin (or a local HTTP partner origin) without a trailing slash"
             )
-    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,127}", app.config["PARTNER_ID"]):
-        raise ValueError("PARTNER_ID is required")
-    for name in [
-        "SESSION_SECRET",
-        "DEMO_PASSWORD",
-        "PARTNER_OAUTH_CLIENT_SECRET",
-        "MUSECAT_TO_PARTNER_KEY",
-    ]:
-        if len(app.config[name]) < 32:
-            raise ValueError(
-                name
-                + " must contain at least 32 random characters; run scripts/init-env.py"
-            )
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{0,127}", app.config["MUSECAT_CLIENT_ID"]):
+        raise ValueError("MUSECAT_CLIENT_ID is required; run scripts/init-env.py")
+    if len(app.config["SESSION_SECRET"]) < 32:
+        raise ValueError(
+            "SESSION_SECRET must contain at least 32 random characters; run scripts/init-env.py"
+        )
+    app.config["MUSECAT_SCOPES"] = requested_scopes(app.config["MUSECAT_SCOPES"])
     app.config.update(
         SECRET_KEY=app.config["SESSION_SECRET"],
         SESSION_COOKIE_SECURE=urlsplit(app.config["PARTNER_ORIGIN"]).scheme == "https",
@@ -113,7 +111,7 @@ def create_app(overrides=None):
             {
                 "Cache-Control": "no-store",
                 "Referrer-Policy": "no-referrer"
-                if request.path in {"/oauth/musecat/callback", "/oidc/callback"}
+                if request.path == "/oidc/callback"
                 else "same-origin",
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'self'; style-src 'self'; img-src 'self' "
@@ -126,13 +124,8 @@ def create_app(overrides=None):
         )
         return response
 
-    from . import account_actions, client, explorer, joint, oauth, oidc, web
+    from . import oidc, web
 
-    app.register_blueprint(oauth.bp)
-    app.register_blueprint(joint.bp)
     app.register_blueprint(web.bp)
-    app.register_blueprint(client.bp)
-    app.register_blueprint(explorer.bp)
     app.register_blueprint(oidc.bp)
-    app.register_blueprint(account_actions.bp)
     return app

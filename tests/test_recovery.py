@@ -2,46 +2,22 @@ import base64
 import io
 import html
 import json
-import tempfile
 import unittest
 import urllib.error
 from unittest.mock import MagicMock, patch
 
-from cryptography.fernet import Fernet
-
-from partner import create_app
 from partner.common import ProtocolError, remote
 from partner.recovery import ADVICE, GROUPS, LABELS, upstream_error
+from tests.support import make_app
 
 
 class RecoveryTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.app = create_app(
-            {
-                "TESTING": True,
-                "DATA_DIR": self.directory.name,
-                "PARTNER_ORIGIN": "https://partner.example",
-                "PARTNER_ID": "example_test",
-                "PARTNER_OAUTH_CLIENT_ID": "musecat",
-                "PARTNER_OAUTH_CLIENT_SECRET": "s" * 43,
-                "MUSECAT_TO_PARTNER_KEY": "k" * 43,
-                "PARTNER_TO_MUSECAT_KEY": "p" * 43,
-                "MUSECAT_CLIENT_SECRET": "m" * 43,
-                "DEMO_PASSWORD": "d" * 43,
-                "SESSION_SECRET": "x" * 43,
-                "DATA_KEY": Fernet.generate_key().decode(),
-            }
-        )
+        self.app = make_app(self)
 
         @self.app.get("/test-error/<code>")
         def fail(code):
             raise ProtocolError(code, 403)
-
-        @self.app.get("/api/test-error")
-        def protocol_fail():
-            raise ProtocolError("invalid_client", 401)
 
         self.http = self.app.test_client()
 
@@ -81,14 +57,13 @@ class RecoveryTests(unittest.TestCase):
             ).json,
             {"error": "invalid_origin"},
         )
-        self.assertEqual(
-            self.http.get(
-                "/api/test-error",
-                base_url="https://partner.example",
-                headers={"Accept": "text/html"},
-            ).json,
-            {"error": "invalid_client"},
-        )
+        # Machine-readable endpoints stay JSON even for an HTML-preferring client.
+        from partner.recovery import error_response
+
+        for path in ("/onboarding.json", "/developer-openapi.json", "/health"):
+            with self.app.test_request_context(path, headers={"Accept": "text/html"}):
+                response = error_response(ProtocolError("invalid_client", 401))
+                self.assertEqual(response.json, {"error": "invalid_client"})
 
     def test_codes_are_escaped_and_recovery_has_no_callback_replay(self):
         from urllib.parse import quote
@@ -102,7 +77,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertNotIn("<img", response.text)
         self.assertIn("&lt;img", response.text)
         self.assertNotIn("http-equiv", response.text)
-        self.assertNotIn("/oauth/musecat/callback", response.text)
+        self.assertNotIn("/oidc/callback", response.text)
         for group in GROUPS:
             self.assertEqual(set(ADVICE[group]), {"en", "ko", "ja"})
             for locale, (cause, step) in ADVICE[group].items():
@@ -133,6 +108,10 @@ class RecoveryTests(unittest.TestCase):
             upstream_error(self.upstream(503, {"error": "invalid_client"})).code,
             "musecat_unavailable",
         )
+        # Endpoints a server does not offer (e.g. preview-only nearby search).
+        for status in (404, 405):
+            error = upstream_error(self.upstream(status, {"message": "Not Found."}))
+            self.assertEqual((error.code, error.status), ("not_found", 404))
 
     def test_rate_limit_delay_is_bounded(self):
         for delay, expected in (
@@ -157,7 +136,7 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(response.headers["Retry-After"], "45")
             self.assertEqual(response.json, {"error": "rate_limited"})
 
-    def test_remote_dedicated_oidc_client_auth_and_safe_failure(self):
+    def test_remote_client_auth_and_safe_failure(self):
         opener = MagicMock()
         opener.open.return_value.__enter__.return_value.read.return_value = (
             b'{"access_token":"test"}'
@@ -167,27 +146,21 @@ class RecoveryTests(unittest.TestCase):
             patch("urllib.request.build_opener", return_value=opener),
         ):
             self.assertEqual(
-                remote(
-                    "POST",
-                    "/oauth/token",
-                    {"grant_type": "authorization_code"},
-                    form=True,
-                    client_auth=("login_client", "login_secret"),
-                ),
+                remote("POST", "/oauth/token", {"grant_type": "authorization_code"}),
                 {"access_token": "test"},
             )
             sent = opener.open.call_args.args[0]
+            self.assertEqual(sent.full_url, "https://db-dev.musecat.app/oauth/token")
             self.assertEqual(
                 sent.get_header("Authorization"),
-                "Basic " + base64.b64encode(b"login_client:login_secret").decode(),
+                "Basic " + base64.b64encode(("example_test:" + "c" * 43).encode()).decode(),
             )
-            remote("POST", "/oauth/token", {}, form=True)
+            self.assertEqual(
+                sent.get_header("Content-type"), "application/x-www-form-urlencoded"
+            )
+            remote("GET", "/oauth/userinfo", token="bearer-token")
             sent = opener.open.call_args.args[0]
-            self.assertEqual(
-                sent.get_header("Authorization"),
-                "Basic "
-                + base64.b64encode(("example_test:" + "m" * 43).encode()).decode(),
-            )
+            self.assertEqual(sent.get_header("Authorization"), "Bearer bearer-token")
             for failure, code, status in (
                 (
                     self.upstream(
@@ -200,7 +173,7 @@ class RecoveryTests(unittest.TestCase):
             ):
                 opener.open.side_effect = failure
                 with self.assertRaises(ProtocolError) as caught:
-                    remote("POST", "/oauth/token", {}, form=True)
+                    remote("POST", "/oauth/token", {})
                 self.assertEqual(
                     (caught.exception.code, caught.exception.status), (code, status)
                 )
@@ -214,3 +187,8 @@ class RecoveryTests(unittest.TestCase):
                 (caught.exception.code, caught.exception.status),
                 ("invalid_musecat_response", 502),
             )
+        with self.app.app_context():
+            self.app.config["MUSECAT_CLIENT_SECRET"] = ""
+            with self.assertRaises(ProtocolError) as caught:
+                remote("POST", "/oauth/token", {})
+            self.assertEqual(caught.exception.code, "oidc_configuration_required")
