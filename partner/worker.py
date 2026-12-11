@@ -1,4 +1,4 @@
-"""Durable bilateral revocation delivery; run as one separate Compose service."""
+"""Durable token revocation delivery; run as one separate Compose service."""
 
 import time
 
@@ -15,40 +15,14 @@ def deliver(app):
             if job["next"] > now():
                 continue
             try:
-                if job["kind"] == "records":
-                    remote(
-                        "POST",
-                        "/partner/v1/records/invalidate",
-                        dict(job["body"]),
-                        joint=True,
-                    )
-                elif job["kind"] == "joint":
-                    result = remote(
-                        "POST",
-                        "/partner/v1/revocations",
-                        {**job["body"], "_request_id": jid},
-                        joint=True,
-                    )
-                    if result.get("status") not in [
-                        "revoked",
-                        "already_revoked",
-                        "unknown_generation",
-                    ]:
-                        raise ProtocolError("invalid_revocation_response", 502)
-                elif job["kind"] == "oidc":
-                    cid = app.config.get("MUSECAT_LOGIN_CLIENT_ID")
-                    secret = app.config.get("MUSECAT_LOGIN_CLIENT_SECRET")
-                    if not secret or cid != job["client_id"]:
-                        raise ProtocolError("oidc_configuration_required", 503)
-                    remote(
-                        "POST",
-                        "/oauth/revoke",
-                        {"token": job["token"]},
-                        form=True,
-                        client_auth=(cid, secret),
-                    )
-                else:
-                    remote("POST", "/oauth/revoke", {"token": job["token"]}, form=True)
+                if job.get("kind") != "oidc":
+                    # Jobs left by the retired ecosystem sample cannot be delivered.
+                    with ledger().transaction() as tx:
+                        ledger().delete(tx, "outbox", jid)
+                    continue
+                if job["client_id"] != app.config.get("MUSECAT_CLIENT_ID"):
+                    raise ProtocolError("oidc_configuration_required", 503)
+                remote("POST", "/oauth/revoke", {"token": job["token"]})
                 with ledger().transaction() as tx:
                     ledger().delete(tx, "outbox", jid)
                 delivered += 1
@@ -56,7 +30,7 @@ def deliver(app):
                 job["attempts"] += 1
                 job["next"] = now() + min(300, 5 * 2 ** min(job["attempts"], 6))
                 with ledger().transaction() as tx:
-                    ledger().put(tx, "outbox", jid, job, now() + 365 * 86400)
+                    ledger().put(tx, "outbox", jid, job, job.get("expires", now() + 86400))
         with ledger().transaction() as tx:
             ledger().prune(tx)
         return delivered

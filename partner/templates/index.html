@@ -1,53 +1,37 @@
-<!doctype html>
-<html lang="{{ locale }}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ t('title') }} · Musecat Partner Example</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main>
-  <form class="language" action="/language" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}"><label for="locale">{{ t('language') }}</label><select id="locale" name="locale">{% for code, name in languages.items() %}<option value="{{ code }}" {% if code == locale %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><button class="secondary">{{ t('apply') }}</button></form>
-  <p class="eyebrow">MUSECAT · DEVELOPER SAMPLE</p>
-  <h1>{{ t('title') }}</h1>
-  <p class="muted">{{ t('subtitle') }}</p>
-  {% if mode == 'login' %}
-  <section><h2>{{ t('demo_login') }}</h2><p>{{ t('login_hint') }}</p>
-    <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><label>{{ t('account') }}<select name="username"><option>alice</option><option>bob</option></select></label><label>{{ t('password') }}<input type="password" name="password" required autocomplete="current-password"></label><button>{{ t('sign_in') }}</button></form>
-  </section>
-  {% elif mode == 'authorize' %}
-  <section><h2>{{ t('authorize_title') }}</h2><p>{{ t('authorize_records' if scopes|length > 1 else 'authorize_profile') }}</p>
-    <form method="post"><input type="hidden" name="csrf" value="{{ csrf() }}">{% for key,value in fields.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<div class="actions"><button name="decision" value="approve">{{ t('approve') }}</button><button class="secondary" name="decision" value="deny">{{ t('cancel') }}</button></div></form>
-  </section>
-  {% else %}
-  {% if not user %}<section><h2>{{ t('get_started') }}</h2><p>{{ t('get_started_hint') }}</p><a class="button" href="/login">{{ t('open_login') }}</a></section>
-  {% else %}
-  <section><div class="heading"><h2>{{ t('oidc_account', name=oidc_login.name) if oidc_login else t('demo_name', name=user|title) }}</h2><form action="/logout" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="secondary">{{ t('sign_out') }}</button></form></div>
-    {% if link %}<p class="status">{{ t('partial' if link.partial else 'connected') }}</p><p>{{ t('joint_mode' if link.pair_id else 'oneway_mode') }}</p><p>Musecat: {{ link.name }}</p>{% if link.picture %}<img class="avatar" src="{{ link.picture }}" alt="{{ t('profile_image') }}" referrerpolicy="no-referrer">{% endif %}<p class="muted">{{ link.sub }}</p>
-      <div class="actions"><form action="/musecat/profile" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button {% if link.partial %}disabled{% endif %}>{{ t('profile') }}</button></form><form action="/musecat/profile" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="refresh" value="yes"><button class="secondary" {% if link.partial %}disabled{% endif %}>{{ t('refresh_profile') }}</button></form><form action="/disconnect" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="secondary">{{ t('disconnect_joint' if link.pair_id else 'disconnect') }}</button></form></div>
-    {% else %}<p>{{ t('not_connected') }}</p>
-    {% endif %}
-    {% if pending %}<p class="notice">{{ t('pending', count=pending) }}</p>{% endif %}
-  </section>
-  <section aria-labelledby="flow-a"><h2 id="flow-a">{{ t('flow_a_title') }}</h2><p>{{ t('flow_a_hint') }}</p>
-    {% if not link %}<form action="/connect/musecat" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button {% if not a_ready %}disabled{% endif %}>{{ t('connect_oauth') }}</button></form>{% else %}<p class="status">{{ t('partial' if link.partial else 'connected') }}</p>{% endif %}
-    {% if not a_ready %}<p class="notice">{{ t('a_setup_hint') }}</p>{% endif %}
-    <p><a href="/onboarding.json?flow=a">{{ t('flow_a_registration') }}</a></p>
-  </section>
-  <section aria-labelledby="flow-b"><h2 id="flow-b">{{ t('flow_b_title') }}</h2><p>{{ t('flow_b_hint', partner=partner_id) }}</p>
-    <a class="button secondary" href="{{ musecat_web }}/{{ musecat_locale }}/settings/connections" rel="noreferrer">{{ t('flow_b_start') }}</a>
-    <p>{{ t('record_grants', count=record_grants) }}</p><p class="muted">{{ t('record_grants_hint') }}</p>
-    <p><a href="/onboarding.json?flow=b">{{ t('flow_b_registration') }}</a></p>
-  </section>
-  <section aria-labelledby="flow-joint"><h2 id="flow-joint">{{ t('connect_joint') }}</h2><p>{{ t('flow_joint_hint') }}</p>
-    <form action="/connect/joint" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button {% if not joint_ready or link %}disabled{% endif %}>{{ t('connect_joint') }}</button></form>
-    {% if link %}<p class="muted">{{ t('change_mode_hint') }}</p>{% elif not joint_ready %}<p class="notice">{{ t('setup_hint') }}</p>{% endif %}
-    <p><a href="/onboarding.json?flow=joint">{{ t('joint_registration') }}</a></p>
-  </section>
-  <section><h2>{{ t('records') }}</h2><div class="stats"><div><span>{{ t('rating') }}</span><strong>16.42</strong></div><div><span>{{ t('plays') }}</span><strong>123</strong></div></div><p>{{ t('visibility', visibility=t('private' if private else 'public')) }}</p><form action="/records/privacy" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="private" value="{{ 'no' if private else 'yes' }}"><button class="secondary">{{ t('make_public' if private else 'make_private') }}</button></form></section>
-  <section><h2>{{ t('game_examples') }}</h2><p>{{ t('selection_hint') }}</p>
-  {% for game in services %}<details><summary>{{ game }}</summary><p><a href="/record-examples/{{ game }}">{{ t('synthetic_json') }}</a></p><form action="/records/selection" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="service" value="{{ game }}">{% for key in ['player','fields','sections','recent_plays'] %}<label><input type="checkbox" name="excluded" value="{{ key }}" {% if key in selections[game] %}checked{% endif %}>{{ t('exclude_' + key) }}</label>{% endfor %}<button class="secondary">{{ t('apply') }}</button></form></details>{% endfor %}</section>
-  <section><h2>{{ t('refresh_test') }}</h2><p>{{ t('refresh_hint') }}</p><form action="/testing/expire-access" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="secondary">{{ t('expire') }}</button></form></section>
-  {% endif %}
-  <section><h2>{{ t('registration') }}</h2><p>{{ t('registration_policy') }}</p><p>{{ t('registration_hint') }}</p><div class="actions"><a href="/onboarding.json">{{ t('onboarding') }}</a><a href="{{ musecat_web }}/{{ musecat_locale }}/developer" rel="noreferrer">{{ t('developer_center') }}</a><a href="{{ musecat_web }}/api/developer/spec" rel="noreferrer">{{ t('spec') }}</a><a href="{{ musecat_web }}/{{ musecat_locale }}/settings/connections" rel="noreferrer">{{ t('start_musecat') }}</a></div></section>
-  {% endif %}
-  <p><a class="button" href="/account-actions">{{ t('actions_title') }}</a></p>
-  <p><a class="button secondary" href="/api-examples">{{ t('api_console') }}</a></p>
-  {% if mode != 'authorize' %}{% include 'oidc-panel.html' %}{% endif %}
-  <footer>Python + Flask + SQLite · Musecat Partner Example</footer>
-</main></body></html>
+{% extends 'base.html' %}
+{% macro post(action, label, cls='', disabled=False) %}<form action="{{ action }}" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><button {% if cls %}class="{{ cls }}"{% endif %} {% if disabled %}disabled{% endif %}>{{ label }}</button></form>{% endmacro %}
+{% block content %}
+<p class="muted">{{ t('subtitle') }}</p>
+{% if login %}
+{% set profile = login.profile or {} %}
+<section><div class="heading"><h2>{{ t('signed_in_as', name=profile.nickname or profile.preferred_username or t('musecat_user')) }}</h2>{{ post('/logout', t('sign_out'), 'secondary') }}</div>
+  {% if profile.picture %}<img class="avatar" src="{{ profile.picture }}" alt="{{ t('profile_image') }}" referrerpolicy="no-referrer">{% endif %}
+  {% if login.profile %}<dl class="facts">
+    {% if profile.preferred_username %}<dt>@</dt><dd>{{ profile.preferred_username }}</dd>{% endif %}
+    {% if profile.musecat_level is not none %}<dt>{{ t('level') }}</dt><dd>{{ profile.musecat_level }}</dd>{% endif %}
+    {% if profile.musecat_country %}<dt>{{ t('country') }}</dt><dd>{{ profile.musecat_country }}</dd>{% endif %}
+    {% if profile.profile %}<dt>{{ t('profile_link') }}</dt><dd><a href="{{ profile.profile }}" rel="noreferrer">{{ profile.profile }}</a></dd>{% endif %}
+  </dl>{% endif %}
+  <p class="muted">{{ t('subject') }}: <code>{{ login.sub }}</code></p>
+  <p class="muted">{{ t('expiry_hint') }} {{ t('sign_out_hint') }}</p>
+  <h3>{{ t('granted') }}</h3><ul>{% for scope in login.scopes %}<li><code>{{ scope }}</code> · {{ t('scope_' + scope) }}</li>{% endfor %}</ul>
+</section>
+<section><h2>{{ t('read_data') }}</h2>
+  <div class="actions">{% for name, scope in [('profile', 'profile'), ('games', 'games:read'), ('favorites', 'favorites:read'), ('visits', 'visits:read')] %}{{ post('/musecat/' + name, t('read_' + name), '', scope not in login.scopes) }}{% endfor %}</div>
+  {% if login.scopes|length < requested|length %}<p class="muted">{{ t('not_granted') }}: {% for scope in requested if scope not in login.scopes %}<code>{{ scope }}</code> {% endfor %}</p>{% endif %}
+</section>
+{% if 'arcade:read' in login.scopes %}
+<section><h2>{{ t('arcade_lookup') }}</h2><form action="/musecat/arcade" method="post"><input type="hidden" name="csrf" value="{{ csrf() }}"><label>{{ t('arcade_id') }}<input name="id" required pattern="[A-Za-z0-9_\-]{1,64}" maxlength="64" autocomplete="off"></label><button>{{ t('read_arcade') }}</button></form>
+  <h3>{{ t('read_nearby') }} <span class="badge">{{ t('preview_only') }}</span></h3><p class="muted">{{ t('nearby_hint') }}</p>{{ post('/musecat/nearby', t('read_nearby'), 'secondary') }}</section>
+{% endif %}
+{% else %}
+<section><h2>{{ t('sign_in_title') }}</h2><p>{{ t('sign_in_hint') }}</p>
+  <h3>{{ t('requested_scopes') }}</h3><ul>{% for scope in requested %}<li><code>{{ scope }}</code> · {{ t('scope_' + scope) }}</li>{% endfor %}</ul>
+  <p class="muted">{{ t('private_note') }}</p>
+  {{ post('/oidc/login', t('sign_in_title'), '', not ready) }}
+  {% if not ready %}<p class="notice">{{ t('setup_hint') }}</p>{% endif %}
+</section>
+{% endif %}
+{% if pending %}<p class="notice">{{ t('pending', count=pending) }}</p>{% endif %}
+<section><h2>{{ t('registration') }}</h2><p>{{ t('registration_hint') }}</p><div class="actions"><a href="/onboarding.json">{{ t('onboarding') }}</a><a href="/developer-openapi.json">{{ t('openapi') }}</a></div></section>
+{% endblock %}

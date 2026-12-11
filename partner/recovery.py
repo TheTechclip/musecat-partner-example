@@ -15,19 +15,10 @@ UPSTREAM_CODES = {
     "unsupported_grant_type": 400,
     "unauthorized_client": 403,
     "access_denied": 403,
-    "consent_denied": 403,
     "invalid_token": 401,
     "insufficient_scope": 403,
-    "invalid_origin": 403,
-    "redirect_uri_mismatch": 400,
-    "callback_mismatch": 400,
-    "records_private": 403,
-    "intent_expired": 410,
-    "intent_consumed": 409,
-    "invalid_intent": 409,
-    "invalid_receipt": 400,
-    "connection_required": 409,
-    "connection_changed": 409,
+    "not_found": 404,
+    "temporarily_unavailable": 503,
 }
 
 
@@ -53,6 +44,9 @@ def upstream_error(response):
             return ProtocolError(code, UPSTREAM_CODES[code])
     except (ValueError, UnicodeError, OSError):
         pass
+    if response.code in (404, 405):
+        # An endpoint this server does not offer (for example a preview-only API).
+        return ProtocolError("not_found", 404)
     return ProtocolError("musecat_request_failed", 502)
 
 
@@ -75,30 +69,30 @@ ADVICE = {
     },
     "client": {
         "en": (
-            "The app credentials or server registration are missing, invalid, or not approved.",
-            "Check this flow's client ID, secret, approval and allowed scopes in the developer center. Store secrets only on the server; restart the connection after correcting the configuration.",
+            "The app's client ID, secret or registration is missing or does not match Musecat.",
+            "Check MUSECAT_CLIENT_ID and MUSECAT_CLIENT_SECRET against the registration the Musecat operator configured, and that MUSECAT_SCOPES only asks for registered scopes. Keep the secret on the server; restart and sign in again after correcting it.",
         ),
         "ko": (
-            "앱 인증 정보나 서버 등록이 누락되었거나 유효하지 않거나 승인되지 않았습니다.",
-            "개발자 센터에서 이 흐름의 Client ID·시크릿·승인·허용 범위를 확인하세요. 시크릿은 서버에만 보관하고 설정을 수정한 뒤 연결을 새로 시작하세요.",
+            "앱의 Client ID·시크릿 또는 등록 정보가 없거나 뮤즈캣 설정과 맞지 않습니다.",
+            "MUSECAT_CLIENT_ID·MUSECAT_CLIENT_SECRET이 뮤즈캣 운영자가 등록한 값과 같은지, MUSECAT_SCOPES가 등록된 권한만 요청하는지 확인하세요. 시크릿은 서버에만 두고, 수정한 뒤 재시작하고 다시 로그인하세요.",
         ),
         "ja": (
-            "アプリの認証情報や登録が不足しているか、無効または未承認です。",
-            "開発者センターでこのフローの Client ID・シークレット・承認・許可スコープを確認してください。シークレットはサーバーだけに保存し、修正後に連携を最初から開始してください。",
+            "アプリの Client ID・シークレット・登録情報がないか、Musecat の設定と一致しません。",
+            "MUSECAT_CLIENT_ID・MUSECAT_CLIENT_SECRET が Musecat 運営者の登録と同じか、MUSECAT_SCOPES が登録済みの権限だけを要求しているか確認してください。シークレットはサーバーだけに保存し、修正後に再起動して再ログインしてください。",
         ),
     },
     "callback": {
         "en": (
             "The callback address does not match the registered redirect URI.",
-            "Compare the full HTTPS callback URL, including its path, with the developer center registration. Correct the configuration and start a new login; do not reopen an old callback.",
+            "Compare PARTNER_ORIGIN + /oidc/callback, character for character, with the registered redirect URI. Correct the configuration and start a new login; do not reopen an old callback.",
         ),
         "ko": (
             "콜백 주소가 등록한 리다이렉트 URI와 일치하지 않습니다.",
-            "경로까지 포함한 전체 HTTPS 콜백 주소를 개발자 센터 등록과 비교하세요. 설정을 수정한 뒤 로그인을 새로 시작하고 이전 콜백 주소를 다시 열지 마세요.",
+            "PARTNER_ORIGIN + /oidc/callback이 등록한 리다이렉트 URI와 글자 하나까지 같은지 비교하세요. 설정을 수정한 뒤 로그인을 새로 시작하고 이전 콜백 주소를 다시 열지 마세요.",
         ),
         "ja": (
             "コールバックが登録済みのリダイレクト URI と一致しません。",
-            "パスを含む HTTPS コールバック URL 全体を開発者センターの登録と照合してください。設定修正後に新しいログインを開始し、古いコールバックは開き直さないでください。",
+            "PARTNER_ORIGIN + /oidc/callback が登録済みのリダイレクト URI と一字一句同じか確認してください。設定修正後に新しいログインを開始し、古いコールバックは開き直さないでください。",
         ),
     },
     "verification": {
@@ -117,44 +111,58 @@ ADVICE = {
     },
     "expired": {
         "en": (
-            "The authorization code or connection intent expired, was already used, or is no longer valid.",
-            "Return home and start the intended connection again. Do not refresh the callback page or reuse its URL. If an existing connection blocks a different mode, disconnect it explicitly first.",
+            "The authorization code expired, was already used, or is no longer valid.",
+            "Return home and sign in again. Do not refresh the callback page or reuse its URL.",
         ),
         "ko": (
-            "인증 코드나 연결 요청이 만료되었거나 이미 사용되었거나 유효하지 않습니다.",
-            "홈으로 돌아가 원하는 연결을 새로 시작하세요. 콜백 페이지를 새로고침하거나 주소를 재사용하지 마세요. 기존 연결이 다른 모드를 막으면 먼저 직접 연결을 해제하세요.",
+            "인증 코드가 만료되었거나 이미 사용되었거나 유효하지 않습니다.",
+            "홈으로 돌아가 다시 로그인하세요. 콜백 페이지를 새로고침하거나 주소를 재사용하지 마세요.",
         ),
         "ja": (
-            "認証コードや連携リクエストが期限切れ、使用済み、または無効です。",
-            "ホームに戻り、希望する連携を新しく開始してください。コールバックの再読み込みや URL の再利用は避けてください。既存の連携が別モードを妨げる場合は先に明示的に解除してください。",
+            "認証コードが期限切れ、使用済み、または無効です。",
+            "ホームに戻ってログインし直してください。コールバックの再読み込みや URL の再利用は避けてください。",
         ),
     },
     "denied": {
         "en": (
-            "Consent was declined. The requested connection was not completed.",
-            "You can leave it disconnected. To connect later, return home and start again, then review the requested permissions before consenting.",
+            "Consent was declined, so this app received nothing.",
+            "You can stay signed out. To try again, return home, sign in with Musecat and review the requested information before continuing.",
         ),
         "ko": (
-            "동의가 거부되어 요청한 연결을 완료하지 않았습니다.",
-            "연결하지 않은 채로 두어도 됩니다. 나중에 연결하려면 홈에서 다시 시작한 뒤 요청 권한을 확인하고 동의하세요.",
+            "동의를 거절해서 이 앱은 아무 정보도 받지 않았습니다.",
+            "로그인하지 않은 채로 두어도 됩니다. 다시 시도하려면 홈에서 뮤즈캣으로 로그인하고 요청하는 정보를 확인한 뒤 계속하세요.",
         ),
         "ja": (
-            "同意が拒否されたため、要求された連携は完了していません。",
-            "未接続のままでも構いません。後で連携する場合はホームから再開し、要求される権限を確認して同意してください。",
+            "同意が拒否されたため、このアプリは何も受け取っていません。",
+            "ログインしないままでも構いません。再試行する場合はホームから Musecat でログインし、要求される情報を確認してから続行してください。",
         ),
     },
-    "private": {
+    "scope": {
         "en": (
-            "These records are private. A connection does not override visibility settings.",
-            "Keep the records private, or deliberately change their visibility in the service's settings and request them again. Profile sharing in Musecat may also require its own public switch.",
+            "This login was not granted the permission that this read needs.",
+            "Check that the app's registration and MUSECAT_SCOPES include the scope, then sign out and sign in again. Musecat asks for consent again when new permissions are requested.",
         ),
         "ko": (
-            "이 전적은 비공개입니다. 연결이 공개 범위 설정을 우회하지는 않습니다.",
-            "비공개를 유지하거나 해당 서비스 설정에서 직접 공개 범위를 바꾼 뒤 다시 조회하세요. 뮤즈캣 프로필에 표시하려면 별도의 프로필 공개 설정도 필요할 수 있습니다.",
+            "이번 로그인에서 이 조회에 필요한 권한을 받지 않았습니다.",
+            "앱 등록과 MUSECAT_SCOPES에 해당 권한이 있는지 확인한 뒤 로그아웃하고 다시 로그인하세요. 새 권한을 요청하면 뮤즈캣이 다시 동의를 받습니다.",
         ),
         "ja": (
-            "この記録は非公開です。連携しても公開範囲の設定は優先されます。",
-            "非公開を維持するか、サービスの設定で明示的に公開範囲を変更してから再取得してください。Musecat のプロフィール表示には別途公開設定が必要な場合があります。",
+            "今回のログインでは、この参照に必要な権限を受け取っていません。",
+            "アプリの登録と MUSECAT_SCOPES にその権限があるか確認し、ログアウトして再ログインしてください。新しい権限を要求すると Musecat が再度同意を求めます。",
+        ),
+    },
+    "notfound": {
+        "en": (
+            "Musecat has no public item with that ID.",
+            "Check the arcade ID. Private arcades are never returned, even to a signed-in app.",
+        ),
+        "ko": (
+            "해당 ID의 공개 항목이 뮤즈캣에 없습니다.",
+            "오락실 ID를 확인하세요. 비공개 오락실은 로그인한 앱에도 반환되지 않습니다.",
+        ),
+        "ja": (
+            "その ID の公開項目は Musecat にありません。",
+            "店舗 ID を確認してください。非公開の店舗はログイン済みのアプリにも返されません。",
         ),
     },
     "rate": {
@@ -173,16 +181,16 @@ ADVICE = {
     },
     "reconnect": {
         "en": (
-            "The saved connection is missing, changed, revoked, or could not refresh its token.",
-            "Return home and check the connection status. If a stale connection remains, disconnect it deliberately, then reconnect and consent again. Do not repeatedly force token refreshes.",
+            "Your Musecat login expired or was revoked, so this app signed you out.",
+            "Sign in with Musecat again and approve the permissions.",
         ),
         "ko": (
-            "저장된 연결이 없거나 변경·해제되었거나 토큰 갱신에 실패했습니다.",
-            "홈에서 연결 상태를 확인하세요. 이전 연결이 남아 있다면 직접 해제한 뒤 다시 연결하고 동의하세요. 토큰 갱신을 반복해서 강제하지 마세요.",
+            "뮤즈캣 로그인이 만료되었거나 연결이 해제되어 이 앱에서 로그아웃했습니다.",
+            "뮤즈캣으로 다시 로그인하고 권한에 동의하세요.",
         ),
         "ja": (
-            "保存された連携が存在しない、変更・解除された、またはトークンを更新できませんでした。",
-            "ホームで連携状態を確認してください。古い連携が残っている場合は明示的に解除して再連携・再同意してください。トークン更新を繰り返し強制しないでください。",
+            "Musecat のログインが期限切れか連携が解除されたため、このアプリからログアウトしました。",
+            "Musecat で再ログインし、権限に同意してください。",
         ),
     },
     "unavailable": {
@@ -201,30 +209,30 @@ ADVICE = {
     },
     "login": {
         "en": (
-            "A valid local demo session is required.",
-            "Return home, open the demo login page, and use the demo credentials configured on this server. Never enter your Musecat password into this example.",
+            "You are not signed in to this sample, or your 10-minute login has ended.",
+            "Return home and choose Sign in with Musecat. Never enter your Musecat password into this example.",
         ),
         "ko": (
-            "유효한 로컬 데모 로그인이 필요합니다.",
-            "홈에서 데모 로그인 페이지를 열고 이 서버에 설정한 데모 인증 정보를 사용하세요. 이 예제에 뮤즈캣 비밀번호를 입력하지 마세요.",
+            "이 예제에 로그인하지 않았거나 10분 로그인 시간이 끝났습니다.",
+            "홈에서 ‘뮤즈캣으로 로그인’을 누르세요. 이 예제에 뮤즈캣 비밀번호를 입력하지 마세요.",
         ),
         "ja": (
-            "有効なローカルデモセッションが必要です。",
-            "ホームからデモログインを開き、このサーバーに設定されたデモ認証情報を使用してください。このサンプルに Musecat のパスワードを入力しないでください。",
+            "このサンプルにログインしていないか、10 分間のログインが終了しました。",
+            "ホームで「Musecat でログイン」を選んでください。このサンプルに Musecat のパスワードを入力しないでください。",
         ),
     },
     "generic": {
         "en": (
             "The request could not be completed.",
-            "Return home and check the selected flow, required parameters and app configuration. Start a fresh flow rather than reusing a callback. If it persists, consult the example documentation using the error code below.",
+            "Return home, check the app configuration and sign in again rather than reusing a callback. If it persists, look up the error code below in the sample's README.",
         ),
         "ko": (
             "요청을 완료하지 못했습니다.",
-            "홈에서 선택한 흐름·필수 입력·앱 설정을 확인하세요. 콜백을 재사용하지 말고 흐름을 새로 시작하세요. 반복되면 아래 오류 코드로 예제 문서를 확인하세요.",
+            "홈에서 앱 설정을 확인하고 콜백을 재사용하지 말고 다시 로그인하세요. 반복되면 아래 오류 코드를 예제 README에서 찾아보세요.",
         ),
         "ja": (
             "リクエストを完了できませんでした。",
-            "ホームで選択したフロー・必須項目・アプリ設定を確認してください。コールバックを再利用せず、新しいフローを開始してください。続く場合は下のエラーコードでサンプルのドキュメントを確認してください。",
+            "ホームでアプリ設定を確認し、コールバックを再利用せずにログインし直してください。続く場合は下のエラーコードをサンプルの README で確認してください。",
         ),
     },
 }
@@ -235,49 +243,32 @@ GROUPS = {
         "invalid_client",
         "unauthorized_client",
         "invalid_scope",
-        "insufficient_scope",
-        "musecat_configuration_required",
         "oidc_configuration_required",
     },
-    "callback": {"redirect_uri_mismatch", "callback_mismatch", "invalid_redirect_uri"},
+    "callback": {"redirect_uri_mismatch", "invalid_redirect_uri"},
     "verification": {
         "invalid_state",
         "invalid_nonce",
         "invalid_id_token",
-        "invalid_jwt",
         "invalid_csrf",
         "invalid_musecat_identity",
         "invalid_musecat_token",
-        "invalid_musecat_metadata",
         "invalid_oidc_metadata",
-        "invalid_oidc_response",
     },
-    "expired": {
-        "invalid_grant",
-        "intent_expired",
-        "intent_consumed",
-        "invalid_intent",
-        "invalid_receipt",
-    },
-    "denied": {"access_denied", "consent_denied"},
-    "private": {"records_private"},
-    "rate": {"rate_limited", "too_many_requests"},
-    "reconnect": {
-        "invalid_token",
-        "connection_required",
-        "connection_changed",
-        "refresh_failed_reconnect",
-        "refresh_in_progress_or_failed_reconnect",
-        "disconnect_before_reconnecting",
-        "musecat_identity_already_connected",
-    },
+    "expired": {"invalid_grant"},
+    "denied": {"access_denied"},
+    "scope": {"scope_not_granted", "insufficient_scope"},
+    "notfound": {"not_found"},
+    "rate": {"rate_limited"},
+    "reconnect": {"invalid_token"},
     "unavailable": {
         "musecat_unavailable",
+        "temporarily_unavailable",
         "musecat_request_failed",
         "invalid_musecat_response",
         "musecat_response_too_large",
     },
-    "login": {"login_required", "invalid_credentials"},
+    "login": {"login_required"},
 }
 
 LABELS = {
@@ -311,11 +302,9 @@ LABELS = {
 def error_response(exc):
     # Protocol endpoints stay machine-readable even when an incorrect client
     # sends Accept: text/html. HTML is opt-in for interactive browser routes.
-    protocol = request.path.startswith(("/api/", "/.well-known/")) or request.path in {
-        "/oauth/token",
-        "/oauth/revoke",
-        "/oauth/userinfo",
+    protocol = request.path in {
         "/onboarding.json",
+        "/developer-openapi.json",
         "/health",
     }
     wants_html = (

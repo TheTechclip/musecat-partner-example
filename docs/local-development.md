@@ -1,41 +1,25 @@
-# Local development with the real Musecat Preview
+# Local development against a real Musecat server
 
-The goal is a completed integration with **https://preview.musecat.app**, not merely a successful fixture test. You do not need to clone or install Musecat. New development apps work immediately for their owner and up to ten named testers; general-user production access needs review.
+The goal is a working Sign in with Musecat login against a real deployment (default issuer `https://db-dev.musecat.app`, consent page on `https://preview.musecat.app`), not only passing fixture tests. You do not need to install Musecat.
 
-## A / OIDC: localhost, without HTTPS
+## Localhost, without HTTPS
 
-1. Run `python scripts/init-env.py` and set `PARTNER_ORIGIN=http://localhost:8088` in `.env`. Keep `MUSECAT_ISSUER=https://db-dev.musecat.app` and `MUSECAT_WEB_ORIGIN=https://preview.musecat.app`.
-2. Run `docker compose up -d --build` and open **http://localhost:8088**. This sample also supports `http://127.0.0.1:8088`; use one exact origin consistently.
-3. Register `/onboarding.json?flow=a` or `/onboarding.json?flow=login` in Developer Center. Replace contact details. Use the exact localhost callback; for OIDC, keep a separate app and its dedicated secret.
-4. Issue the app secret, configure `.env`, recreate the containers, and authorize using the Musecat account that owns the app or is in its named tester list.
-5. Complete the redirect back to localhost and read the permitted API/profile data. This is a real Preview grant. Local HTTP is allowed only for development callbacks; production callbacks require HTTPS.
+1. Run `python3 scripts/init-env.py`. Keep `PARTNER_ORIGIN=http://localhost:8088` (or `http://127.0.0.1:8088`; use one exact origin consistently).
+2. Run `docker compose up -d --build` and open **http://localhost:8088**.
+3. Send `/onboarding.json` to the Musecat operator. It declares a **development** client (`development: true`) with the exact loopback callback. Tell the operator which Musecat accounts should be in `allowed_user_ids`.
+4. Put the issued secret in `MUSECAT_CLIENT_SECRET`, recreate the containers (`docker compose up -d --build --force-recreate`) and sign in with one of the allowed accounts.
 
-Secure cookies remain mandatory for public sample origins. The local HTTP exception does not permit arbitrary public HTTP hosts or weaken Preview's HTTPS/SSRF protections.
+Musecat never calls the sample server directly: the browser carries the authorization response, and the sample calls Musecat. That is why a loopback callback works and no tunnel is needed. Loopback HTTP is accepted only for development clients; production clients need exact HTTPS callbacks and a `policy_uri`.
 
-## B / Joint: let Preview reach the local provider automatically
+## Fixed HTTPS origin
 
-Preview must call your OAuth/token/records/Joint endpoints. Its localhost refers to the remote server, not your PC. For these flows, either deploy the provider once at a stable public HTTPS address, or automatically expose the local sample:
-
-```sh
-python scripts/init-env.py
-python scripts/dev-tunnel.py
-```
-
-Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/) and Docker Compose first. The command starts a temporary Cloudflare HTTPS endpoint, updates only the sample origin/host (preserving secrets), starts the containers and prints the sample and registration URLs. It does not print credentials, create a Musecat account, approve consent or modify your registered app automatically.
-
-Open the printed HTTPS URL for B/Joint consent. Register its JSON in Developer Center; use `?flow=b` to declare all five synthetic games, or the existing Joint template for CHUNITHM. Enter the partner-issued OAuth credentials. Issue Musecat's records invalidation server key and configure `PARTNER_TO_MUSECAT_KEY`; Joint also needs its two server keys and A secret. Register named testers if someone other than the owner will test. Connect from Preview's external-account settings (B), or use the sample's reciprocal button (Joint).
-
-On successful B connection, verify owner records and the recent-play list. Check a withheld group in the sample; wait for the worker's invalidation delivery and refresh in Musecat. The denied group must disappear while authorized data remains. Development-provider records are intentionally not visible to anonymous visitors. Production approval is required before public-profile publication/general-user rollout.
-
-Keep the tunnel command running. A Quick Tunnel URL changes on restart: update the app's declaration/callbacks, restart the sample and obtain consent again. For regular use, a fixed deployment or named tunnel avoids changing registrations. Temporary HTTPS setup is automated, not a requirement to manage a certificate every development session.
+Use a real domain (see the README's Caddy option) when you test as a production-shaped client. `/onboarding.json` then includes `logo_uri`, `policy_uri` and `tos_uri` pointing at this sample's own pages; replace them with your service's pages before going live. Changing the origin changes the callback: send the updated registration, and users consent again.
 
 ## Validation levels
 
-- `python -m unittest discover -s tests`: reproducible local sample protocol/adapter tests; does not establish a real Preview connection.
-- Five [game fixtures and mappings](record-adapters.md): check field meanings and source/privacy conversion.
-- Developer Center conformance: real server requests against reachable provider endpoints; missing test fixtures are `action_required`, not success.
-- Actual Preview consent, callback, records refresh, withheld-data invalidation and disconnect: end-to-end verification.
+- `python -m unittest discover -s tests`: reproducible protocol tests with mocked Musecat responses; this does not prove a real login.
+- Real login against the deployment: consent, callback, ID token and UserInfo verification, each read endpoint, a second login that skips consent while the app is still connected, and sign-out revocation (the next login asks for consent again).
 
-한국어: 뮤즈캣 전체 설치 없이 실제 preview와 연결하는 절차입니다. A/OIDC는 localhost HTTP로 연결할 수 있습니다. B/양방향은 `python scripts/dev-tunnel.py`로 HTTPS 접근 주소와 로컬 컨테이너 시작을 자동화하거나 고정 서버를 사용하세요. 로컬 검사와 실제 연결 완료는 구분합니다. 개발 앱은 소유자와 테스트 계정만 사용할 수 있고 일반 공개에는 승인이 필요합니다.
+한국어: 뮤즈캣을 설치하지 않고 실제 서버로 로그인을 시험하는 절차입니다. 개발 클라이언트는 `http://localhost:8088/oidc/callback` 같은 루프백 HTTP 콜백을 쓸 수 있고, 뮤즈캣이 예제 서버로 직접 요청하지 않으므로 터널이 필요 없습니다. `/onboarding.json`을 운영자에게 보내고, 테스트할 계정을 `allowed_user_ids`에 넣어 달라고 하세요. 운영 클라이언트는 정확한 HTTPS 콜백과 `policy_uri`가 필요합니다. 로컬 테스트 통과와 실제 로그인 확인은 구분합니다.
 
-日本語: Musecat 全体をインストールせず実際の Preview と接続します。A/OIDC は localhost HTTP を使えます。B/双方向は `python scripts/dev-tunnel.py` で HTTPS アドレスとローカルコンテナー起動を自動化するか、固定サーバーを使用します。ローカル検査と実接続完了は区別します。開発アプリは所有者とテスターのみ、本番公開には承認が必要です。
+日本語: Musecat をインストールせずに実サーバーでログインを試す手順です。開発クライアントは `http://localhost:8088/oidc/callback` のようなループバック HTTP コールバックを使え、Musecat がサンプルサーバーへ直接リクエストしないためトンネルは不要です。`/onboarding.json` を運営者に送り、テストするアカウントを `allowed_user_ids` に追加するよう依頼してください。本番クライアントには正確な HTTPS コールバックと `policy_uri` が必要です。ローカルテストの合格と実際のログイン確認は区別します。
