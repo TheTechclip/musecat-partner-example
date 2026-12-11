@@ -20,7 +20,7 @@ PROFILE = {
     "sub": SUB,
     "preferred_username": "catlover",
     "nickname": "고양이",
-    "picture": "https://db-dev.musecat.app/api/files/user_info/u1/avatar.webp",
+    "picture": "https://db-dev.musecat.app/oauth/picture/nyan/avatar.webp",
     "profile": "https://preview.musecat.app/p/catlover",
     "musecat_level": 12,
     "musecat_country": "KR",
@@ -141,6 +141,7 @@ class OIDCTests(unittest.TestCase):
         self.assertEqual(login["scopes"], list(PILOT_SCOPES))
         self.assertEqual(login["profile"]["musecat_level"], 12)
         self.assertEqual(login["profile"]["profile"], PROFILE["profile"])
+        self.assertEqual(login["profile"]["picture"], PROFILE["picture"])
         home = self.http.get("/", base_url=ORIGIN).text
         self.assertIn("고양이", home)
         self.assertIn("catlover", home)
@@ -170,7 +171,7 @@ class OIDCTests(unittest.TestCase):
     def test_untrusted_profile_values_are_not_displayed(self):
         identity = dict(
             PROFILE,
-            picture="https://evil.example/api/files/x.png",
+            picture="https://evil.example/oauth/picture/nyan/x.png",
             profile="javascript:alert(1)",
             musecat_level=True,
             musecat_country="Korea",
@@ -422,7 +423,7 @@ class OIDCTests(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
             remote.assert_not_called()
 
-    def test_expiry_ends_local_session_and_queues_revocation(self):
+    def test_expiry_ends_local_session_without_revoking(self):
         self.assertEqual(self.finish(self.start()).status_code, 302)
         handle = self.handle()
         with self.app.app_context(), ledger().transaction() as tx:
@@ -432,8 +433,8 @@ class OIDCTests(unittest.TestCase):
         self.http.get("/", base_url=ORIGIN)
         with self.http.session_transaction(base_url=ORIGIN) as sess:
             self.assertNotIn("user", sess)
-        with self.app.app_context(), ledger().transaction() as tx:
-            self.assertEqual(len(ledger().items(tx, "outbox")), 1)
+        # Revoking would revoke the whole grant, also on the user's other devices.
+        self.assertEqual(self.outbox(), [])
 
     def outbox(self):
         with self.app.app_context(), ledger().transaction() as tx:
@@ -449,6 +450,26 @@ class OIDCTests(unittest.TestCase):
         self.assertEqual(self.outbox(), [])
         with self.app.app_context(), ledger().transaction() as tx:
             self.assertIsNone(ledger().get(tx, "oidc_session", first))
+
+    def test_login_cancels_queued_revocation_for_same_account(self):
+        self.assertEqual(self.finish(self.start()).status_code, 302)
+        self.post("/logout")
+        self.assertEqual(len(self.outbox()), 1)
+        # Consent was skipped because the worker had not revoked yet: the late
+        # revocation must not kill this new login.
+        self.assertEqual(self.finish(self.start()).status_code, 302)
+        self.assertEqual(self.outbox(), [])
+
+    def test_worker_keeps_original_expiry(self):
+        self.finish(self.start())
+        self.post("/logout")
+        with self.app.app_context(), ledger().transaction() as tx:
+            (jid, job), = ledger().items(tx, "outbox")
+            job["expires"] = int(time.time()) - 1
+            ledger().put(tx, "outbox", jid, job, int(time.time()) + 1000)
+        with patch("partner.worker.remote", side_effect=ProtocolError("musecat_unavailable", 503)):
+            deliver(self.app)
+        self.assertEqual(self.outbox(), [])
 
     def test_login_as_another_account_revokes_previous_grant(self):
         self.assertEqual(self.finish(self.start()).status_code, 302)

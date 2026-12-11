@@ -87,59 +87,6 @@
       }
     },
     "schemas": {
-      "ArcadeAdminSummary": {
-        "type": "object",
-        "required": [
-          "id",
-          "public",
-          "closed",
-          "country",
-          "timezone",
-          "createdBy",
-          "created",
-          "updated"
-        ],
-        "properties": {
-          "reportSettings": {
-            "$ref": "#/components/schemas/ArcadeReportSettings"
-          },
-          "canManageReports": {
-            "type": "boolean",
-            "description": "Active developer/moderator, or an official account owning this arcade."
-          },
-          "id": {
-            "type": "string"
-          },
-          "public": {
-            "type": "boolean"
-          },
-          "closed": {
-            "type": "boolean"
-          },
-          "country": {
-            "type": "string"
-          },
-          "timezone": {
-            "type": "string"
-          },
-          "createdBy": {
-            "type": "string"
-          },
-          "officialAccountIds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Non-withdrawn arcade_owner accounts whose owns relation includes this arcade. Ordered by creation date and ID."
-          },
-          "created": {
-            "type": "string"
-          },
-          "updated": {
-            "type": "string"
-          }
-        }
-      },
       "ArcadeBasicExpanded": {
         "type": "object",
         "required": [
@@ -881,41 +828,6 @@
           }
         ]
       },
-      "ArcadeReportSettings": {
-        "type": "object",
-        "required": [
-          "mode",
-          "contactType",
-          "contactValue",
-          "guide"
-        ],
-        "properties": {
-          "mode": {
-            "type": "string",
-            "enum": [
-              "internal",
-              "external"
-            ]
-          },
-          "contactType": {
-            "type": "string",
-            "enum": [
-              "",
-              "url",
-              "phone"
-            ]
-          },
-          "contactValue": {
-            "type": "string",
-            "maxLength": 2048
-          },
-          "guide": {
-            "type": "string",
-            "maxLength": 2000
-          }
-        },
-        "description": "Internal is the default. External requires a valid HTTP(S) URL without credentials or a phone number. Existing reports are hidden, not deleted. String limits count Unicode code points; settings storage accommodates UTF-8 and JSON escaping."
-      },
       "ArcadeSnsExpanded": {
         "type": "object",
         "required": [
@@ -965,7 +877,44 @@
           }
         ]
       },
-      "ArcadeValueResponse": {
+      "DelegatedArcadeSummary": {
+        "type": "object",
+        "description": "Public arcade metadata. Member account ids (creator, official accounts) and moderation settings are never returned to OAuth clients.",
+        "required": [
+          "id",
+          "public",
+          "closed",
+          "country",
+          "timezone",
+          "created",
+          "updated"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "country": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "string"
+          }
+        }
+      },
+      "DelegatedArcadeValueResponse": {
+        "description": "Public arcade detail served to OAuth clients.",
         "type": "object",
         "required": [
           "admin",
@@ -978,7 +927,7 @@
         ],
         "properties": {
           "admin": {
-            "$ref": "#/components/schemas/ArcadeAdminSummary"
+            "$ref": "#/components/schemas/DelegatedArcadeSummary"
           },
           "basic": {
             "$ref": "#/components/schemas/ArcadeBasicValue"
@@ -1415,7 +1364,7 @@
     },
     "/oauth/authorize": {
       "get": {
-        "description": "Authorization Code with PKCE S256. OpenID requests additionally require nonce (16-512 non-whitespace characters) and an application approved for login. The readonly login bundle is openid profile arcade:read. Optional response_mode must be query. Unsupported authorization parameters are rejected.",
+        "description": "Authorization Code with PKCE S256. OpenID requests additionally require nonce (16-512 non-whitespace characters). Scopes are any of openid, profile, games:read, favorites:read, visits:read, arcade:read that the client is registered for; profile requires openid. Optional response_mode must be query. Unsupported authorization parameters are rejected.",
         "tags": [
           "OAuth delegation"
         ],
@@ -2803,7 +2752,7 @@
           "Delegated resources"
         ],
         "summary": "GET /developer/v1/arcade",
-        "description": "Delegated access requires arcade:read. Existing domain visibility, role, ownership, location and XP rules still apply. Returns only a public arcade (open or closed) and relation ids by default.\nPrivate arcades always return `404`; use authenticated `GET /arcade/draft` for a creator or developer/moderator draft read.\nWhen `expand=game`, each `game.items[]` entry includes `version`, `series`, `updated`, and the editable game fields.\nUnauthenticated callers receive redacted sensitive data: `tag` is null, `location` and `updated` are empty strings, `price` retains only representative items with `hasHiddenPrices=true` and `accept=null`, and `expand=hour` returns only today's schedule for the arcade timezone.\n",
+        "description": "Requires arcade:read. Returns one public arcade (open or closed) exactly as an anonymous Musecat visitor sees it; private or unknown ids return `404`. The token's account never unlocks extra fields.\nRelation ids are returned by default; use `expand` for full sections. Anonymous redaction applies: `tag` is null, `location` and `updated` are empty strings, `price` keeps only representative items with `hasHiddenPrices=true` and `accept=null`, and `expand=hour` returns only today's schedule in the arcade timezone.\n",
         "parameters": [
           {
             "name": "id",
@@ -2828,38 +2777,6 @@
               "type": "string"
             },
             "description": "`none` or empty returns relation ids only. `all` expands every section.\nComma-separated values such as `basic,hour` expand only the requested sections.\n"
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "direct",
-                "search",
-                "nearby",
-                "other",
-                "poster",
-                "google",
-                "naver",
-                "bing"
-              ],
-              "default": "direct"
-            },
-            "description": "Optional acquisition source recorded with the page view. search is internal site search; poster is poster QR; google, naver, and bing are external search referrals. Missing or unknown values use direct."
-          },
-          {
-            "name": "game_series",
-            "in": "query",
-            "description": "Optional repeated or comma-separated series IDs used to reach the arcade.",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "style": "form",
-            "explode": true
           }
         ],
         "responses": {
@@ -2868,7 +2785,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ArcadeValueResponse"
+                  "$ref": "#/components/schemas/DelegatedArcadeValueResponse"
                 },
                 "examples": {
                   "idsOnly": {

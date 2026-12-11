@@ -21,7 +21,7 @@ The sample signs a person in with Musecat, verifies the ID token and UserInfo, k
 
 Protocol endpoints on the issuer: `/.well-known/openid-configuration`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo`, `/oauth/jwks`. Bulk arcade listing and nearby search are not part of the pilot API.
 
-The consent screen is all-or-nothing and previews the user's actual values. Approved items are shared even when the user keeps them private on their public Musecat profile. Signing in again while the app is still connected with the same scopes skips the consent screen. Requesting a new scope, or any registration change, asks again. Revoking any token revokes the whole grant, so the sample revokes only on sign-out, expiry or a login as a different account; a new login for the same account just replaces the old local session.
+The consent screen is all-or-nothing and previews the user's actual values. Approved items are shared even when the user keeps them private on their public Musecat profile. Signing in again while the app is still connected with the same scopes skips the consent screen. Requesting a new scope, or any registration change, asks again. Revoking any token revokes the whole grant, on every device, so the sample revokes only on Sign out or a login as a different account. Idle expiry only ends the local login, and a new login for the same account replaces the old local session and cancels that account's queued revocations.
 
 Choose what to request with `MUSECAT_SCOPES` (default: all six). It must include `openid` and may only list scopes the app is registered for. If Musecat returns fewer scopes than requested, the sample accepts the subset, disables the reads it was not granted and shows which scopes are missing.
 
@@ -59,7 +59,7 @@ Changing callbacks or scopes later is a registration change: send the updated JS
 3. Use **Profile**, **Games**, **Favorite arcades** and **Visit summary** to call the `/developer/v1/me*` endpoints. Favorites and visits link to **Details**, which reads `/developer/v1/arcade` (with `arcade:read`). You can also enter an arcade ID directly.
    - **Nearby arcades** (*partner preview only*, with `arcade:read`) calls `/developer/v1/arcades/nearby` around a fixed point in Seoul (5 km); your location is never requested. Only the external partner preview sandbox offers this endpoint. Elsewhere Musecat answers 404 and the sample shows a short note instead.
 4. Choose **Sign out** (`POST /logout`). Local access ends immediately; the worker revokes the refresh token through the encrypted persistent outbox, retrying with backoff. This does not sign you out of Musecat. Keep the worker running.
-5. Sign in again: with the same scopes Musecat returns without the consent screen.
+5. Sign in again: Sign out disconnected the app, so Musecat asks for consent again. While the app stays connected (for example after the 10-minute local login simply expires) a new login with the same scopes returns without the consent screen.
 
 `/developer-openapi.json` serves the bundled pilot API contract.
 
@@ -70,7 +70,7 @@ Changing callbacks or scopes later is a registration change: send the updated JS
 - The ID token must be RS256 with a `kid` found in the issuer's JWKS (RSA, ≥ 2048 bits); `iss`, `aud` (exactly the client ID), `azp` if present, `iat`, `exp` (lifetime ≤ 10 minutes) and `nonce` are checked.
 - The token response must be a Bearer token with `expires_in` ≤ 600 and a `scope` that contains `openid` and nothing beyond the request.
 - UserInfo `sub` must equal the ID token's `sub`. Every `/developer/v1/me*` response must carry the same `sub`.
-- Displayed profile values are bounded: the avatar only from the issuer's `/api/files/`, the profile link only to `MUSECAT_WEB_ORIGIN/p/…`, level an integer, country a two-letter code.
+- Displayed profile values are bounded: the avatar only from the issuer's `/oauth/picture/`, the profile link only to `MUSECAT_WEB_ORIGIN/p/…`, level an integer, country a two-letter code.
 - Local identity is a hash of issuer plus `sub`, never a nickname or username match. Tokens stay encrypted on the server and never reach the browser.
 - The local login lasts at most 10 minutes (and no longer than token expiry) with no silent refresh. An upstream `invalid_token` (revoked or expired grant) ends the local login.
 - If verification fails after tokens were issued, they are queued for revocation.
@@ -112,13 +112,13 @@ curl --fail --silent --show-error https://db-dev.musecat.app/developer/openapi.y
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-The current snapshot comes from Backend Core `code/oidc-pilot` (`f432e77`, `docs/developer-openapi.yaml`). The Musecat reference at `<issuer>/developer` and `<issuer>/developer/sign-in-with-musecat.md` is authoritative.
+The current snapshot comes from Backend Core `main` (`2b273c9`, `docs/developer-openapi.yaml`). The Musecat reference at `<issuer>/developer` and `<issuer>/developer/sign-in-with-musecat.md` is authoritative.
 
 ## Implementation boundaries
 
 - One confidential client; no registration, password, email or real-account storage beyond the current login.
 - Raw secrets live in environment variables. Stored tokens and PKCE verifiers are encrypted; state lookup keys use SHA-256. Preserve `DATA_KEY` and `SESSION_SECRET` across restarts and never publish the key with the database.
-- Login attempt: 5 minutes. Local login: ≤ 10 minutes. Queued revocations are retried for at least 24 hours (5 seconds up to 5 minutes between attempts).
+- Login attempt: 5 minutes. Local login: ≤ 10 minutes. Queued revocations are retried for up to 30 days (5 seconds up to 5 minutes between attempts), then dropped.
 - HTTP access logging is disabled: callback URLs carry short-lived codes. Do not collect them in logs or analytics.
 - The sample never retries a code exchange and does not automatically repeat reads after HTTP 429.
 

@@ -30,7 +30,7 @@ def deliver(app):
                 job["attempts"] += 1
                 job["next"] = now() + min(300, 5 * 2 ** min(job["attempts"], 6))
                 with ledger().transaction() as tx:
-                    ledger().put(tx, "outbox", jid, job, now() + 365 * 86400)
+                    ledger().put(tx, "outbox", jid, job, job.get("expires", now() + 86400))
         with ledger().transaction() as tx:
             ledger().prune(tx)
         return delivered

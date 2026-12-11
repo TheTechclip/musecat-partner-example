@@ -136,7 +136,7 @@ def profile_picture(value):
         and not parsed.username
         and not parsed.password
         and not parsed.fragment
-        and parsed.path.startswith("/api/files/")
+        and parsed.path.startswith("/oauth/picture/")
     ):
         return value
     return None

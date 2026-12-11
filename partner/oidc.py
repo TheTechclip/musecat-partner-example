@@ -125,7 +125,7 @@ def profile_claims(identity):
     }
 
 
-def queue_revocation(tx, token, client_id, key=None):
+def queue_revocation(tx, token, client_id, key=None, sub=None):
     """Durably revoke the grant; the worker retries until Musecat confirms."""
     ledger().put(
         tx,
@@ -134,18 +134,29 @@ def queue_revocation(tx, token, client_id, key=None):
         {
             "kind": "oidc",
             "client_id": client_id,
+            "sub": sub,
             "token": token,
             "next": now(),
             "attempts": 0,
+            "expires": now() + FAMILY,
         },
         now() + FAMILY,
     )
 
 
-def end_session(replaced_by=None):
-    """End the local login. Revoking any token revokes the whole Musecat grant, so a
-    new login for the same client and subject (replaced_by=(client_id, sub)) only drops
-    the old local session: revoking it would also revoke the approval just reused."""
+def cancel_revocations(tx, client_id, sub):
+    """A new login reused this account's grant: a queued revocation of an older token
+    would revoke it too (revoking any token revokes the whole Musecat grant)."""
+    for jid, job in ledger().items(tx, "outbox"):
+        if job.get("kind") == "oidc" and (job.get("client_id"), job.get("sub")) == (client_id, sub):
+            ledger().delete(tx, "outbox", jid)
+
+
+def end_session(revoke=True, replaced_by=None):
+    """End the local login. Revoking any token revokes the whole Musecat grant, for
+    every device. So only an explicit sign-out, or a login as a different account,
+    revokes; idle expiry and a new login for the same client and subject
+    (replaced_by=(client_id, sub)) only drop the local session."""
     handle = session.pop("oidc_session", None)
     session.pop("user", None)
     if not handle:
@@ -155,9 +166,13 @@ def end_session(replaced_by=None):
         if login:
             # Local access ends and the revocation is queued in one transaction.
             ledger().delete(tx, "oidc_session", handle)
-            if replaced_by != (login["client_id"], login["sub"]):
+            if revoke and replaced_by != (login["client_id"], login["sub"]):
                 queue_revocation(
-                    tx, login["revocation_token"], login["client_id"], digest(handle)
+                    tx,
+                    login["revocation_token"],
+                    login["client_id"],
+                    digest(handle),
+                    login["sub"],
                 )
 
 
@@ -175,7 +190,8 @@ def load_session():
         or login["uid"] != session.get("user")
         or login["client_id"] != current_app.config["MUSECAT_CLIENT_ID"]
     ):
-        end_session()
+        # Idle expiry: the user did not ask to disconnect the app.
+        end_session(revoke=False)
         return
     g.oidc_login = login
 
@@ -319,6 +335,7 @@ def complete():
     # Local identity: issuer + app-specific subject. Never merge by name or username.
     uid = "oidc:" + digest(current_app.config["MUSECAT_ISSUER"] + "\x00" + claims["sub"])
     with ledger().transaction() as tx:
+        cancel_revocations(tx, client_id, claims["sub"])
         ledger().put(
             tx,
             "oidc_session",
@@ -349,7 +366,7 @@ def read(path, login):
     except ProtocolError as exc:
         if exc.code == "invalid_token":
             # Revoked or expired upstream: end the local login instead of retrying.
-            end_session()
+            end_session(revoke=False)
         raise
 
 

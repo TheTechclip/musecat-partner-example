@@ -18,7 +18,7 @@ Use a real domain (see the README's Caddy option) when you test as a production-
 ## Validation levels
 
 - `python -m unittest discover -s tests`: reproducible protocol tests with mocked Musecat responses; this does not prove a real login.
-- Real login against the deployment: consent, callback, ID token and UserInfo verification, each read endpoint, sign-out revocation, and a second login that skips consent.
+- Real login against the deployment: consent, callback, ID token and UserInfo verification, each read endpoint, a second login that skips consent while the app is still connected, and sign-out revocation (the next login asks for consent again).
 
 한국어: 뮤즈캣을 설치하지 않고 실제 서버로 로그인을 시험하는 절차입니다. 개발 클라이언트는 `http://localhost:8088/oidc/callback` 같은 루프백 HTTP 콜백을 쓸 수 있고, 뮤즈캣이 예제 서버로 직접 요청하지 않으므로 터널이 필요 없습니다. `/onboarding.json`을 운영자에게 보내고, 테스트할 계정을 `allowed_user_ids`에 넣어 달라고 하세요. 운영 클라이언트는 정확한 HTTPS 콜백과 `policy_uri`가 필요합니다. 로컬 테스트 통과와 실제 로그인 확인은 구분합니다.
 
