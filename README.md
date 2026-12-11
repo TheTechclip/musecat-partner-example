@@ -21,7 +21,7 @@ The sample signs a person in with Musecat, verifies the ID token and UserInfo, k
 
 Protocol endpoints on the issuer: `/.well-known/openid-configuration`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`, `/oauth/userinfo`, `/oauth/jwks`. Bulk arcade listing and nearby search are not part of the pilot API.
 
-The consent screen is all-or-nothing and previews the user's actual values. Approved items are shared even when the user keeps them private on their public Musecat profile. Signing in again with scopes the user already approved skips the consent screen. Requesting a new scope, or any registration change, asks again.
+The consent screen is all-or-nothing and previews the user's actual values. Approved items are shared even when the user keeps them private on their public Musecat profile. Signing in again while the app is still connected with the same scopes skips the consent screen. Requesting a new scope, or any registration change, asks again. Revoking any token revokes the whole grant, so the sample revokes only on sign-out, expiry or a login as a different account; a new login for the same account just replaces the old local session.
 
 Choose what to request with `MUSECAT_SCOPES` (default: all six). It must include `openid` and may only list scopes the app is registered for. If Musecat returns fewer scopes than requested, the sample accepts the subset, disables the reads it was not granted and shows which scopes are missing.
 

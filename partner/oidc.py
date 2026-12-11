@@ -142,7 +142,10 @@ def queue_revocation(tx, token, client_id, key=None):
     )
 
 
-def end_session():
+def end_session(replaced_by=None):
+    """End the local login. Revoking any token revokes the whole Musecat grant, so a
+    new login for the same client and subject (replaced_by=(client_id, sub)) only drops
+    the old local session: revoking it would also revoke the approval just reused."""
     handle = session.pop("oidc_session", None)
     session.pop("user", None)
     if not handle:
@@ -152,9 +155,10 @@ def end_session():
         if login:
             # Local access ends and the revocation is queued in one transaction.
             ledger().delete(tx, "oidc_session", handle)
-            queue_revocation(
-                tx, login["revocation_token"], login["client_id"], digest(handle)
-            )
+            if replaced_by != (login["client_id"], login["sub"]):
+                queue_revocation(
+                    tx, login["revocation_token"], login["client_id"], digest(handle)
+                )
 
 
 @bp.before_app_request
@@ -308,7 +312,7 @@ def complete():
             with ledger().transaction() as tx:
                 queue_revocation(tx, revocation_token, client_id)
         raise
-    end_session()
+    end_session(replaced_by=(client_id, claims["sub"]))
     locale = session.get("locale")
     session.clear()
     handle = opaque()

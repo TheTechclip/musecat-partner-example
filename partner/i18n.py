@@ -25,9 +25,9 @@ MESSAGES = {
     "back": m("Home", "홈", "ホーム"),
     "sign_in_title": m("Sign in with Musecat", "뮤즈캣으로 로그인", "Musecat でログイン"),
     "sign_in_hint": m(
-        "Musecat shows what this app will receive and asks you to approve or decline all of it. If you already approved the same permissions, it returns here without asking again.",
-        "뮤즈캣이 이 앱이 받을 정보를 보여 주고 전체 승인 또는 거절을 묻습니다. 같은 권한에 이미 동의했다면 다시 묻지 않고 돌아옵니다.",
-        "Musecat がこのアプリに渡す情報を表示し、すべて承認するか拒否するかを確認します。同じ権限に同意済みなら再確認せずに戻ります。",
+        "Musecat shows what this app will receive and asks you to approve or decline all of it. While this app is still connected with the same permissions, it returns here without asking again. Signing out disconnects the app, so the next sign-in asks again.",
+        "뮤즈캣이 이 앱이 받을 정보를 보여 주고 전체 승인 또는 거절을 묻습니다. 같은 권한으로 연결된 상태라면 다시 묻지 않고 돌아옵니다. 로그아웃하면 연결이 끊기므로 다음 로그인 때 다시 묻습니다.",
+        "Musecat がこのアプリに渡す情報を表示し、すべて承認するか拒否するかを確認します。同じ権限で連携中なら再確認せずに戻ります。ログアウトすると連携が解除されるため、次のログインで再度確認します。",
     ),
     "setup_hint": m(
         "Set MUSECAT_CLIENT_SECRET (issued by the Musecat operator for MUSECAT_CLIENT_ID) and restart the sample to enable sign-in.",

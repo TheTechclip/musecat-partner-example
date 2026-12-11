@@ -182,15 +182,15 @@ ADVICE = {
     "reconnect": {
         "en": (
             "Your Musecat login expired or was revoked, so this app signed you out.",
-            "Sign in with Musecat again. If you already approved the same permissions, Musecat skips the consent screen.",
+            "Sign in with Musecat again and approve the permissions.",
         ),
         "ko": (
             "뮤즈캣 로그인이 만료되었거나 연결이 해제되어 이 앱에서 로그아웃했습니다.",
-            "뮤즈캣으로 다시 로그인하세요. 같은 권한에 이미 동의했다면 동의 화면 없이 바로 돌아옵니다.",
+            "뮤즈캣으로 다시 로그인하고 권한에 동의하세요.",
         ),
         "ja": (
             "Musecat のログインが期限切れか連携が解除されたため、このアプリからログアウトしました。",
-            "Musecat で再ログインしてください。同じ権限に同意済みなら同意画面は表示されません。",
+            "Musecat で再ログインし、権限に同意してください。",
         ),
     },
     "unavailable": {

@@ -435,6 +435,31 @@ class OIDCTests(unittest.TestCase):
         with self.app.app_context(), ledger().transaction() as tx:
             self.assertEqual(len(ledger().items(tx, "outbox")), 1)
 
+    def outbox(self):
+        with self.app.app_context(), ledger().transaction() as tx:
+            return ledger().items(tx, "outbox")
+
+    def test_relogin_keeps_reused_grant_and_drops_old_session(self):
+        # Revoking any token revokes the whole Musecat grant, including the
+        # tokens of the login that just reused it.
+        self.assertEqual(self.finish(self.start()).status_code, 302)
+        first = self.handle()
+        self.assertEqual(self.finish(self.start()).status_code, 302)
+        self.assertNotEqual(self.handle(), first)
+        self.assertEqual(self.outbox(), [])
+        with self.app.app_context(), ledger().transaction() as tx:
+            self.assertIsNone(ledger().get(tx, "oidc_session", first))
+
+    def test_login_as_another_account_revokes_previous_grant(self):
+        self.assertEqual(self.finish(self.start()).status_code, 302)
+        query = self.start()
+        other = self.token({"nonce": query["nonce"][0], "sub": "other-sub"})
+        response = self.finish(
+            query, identity=dict(PROFILE, sub="other-sub"), token_overrides={"id_token": other}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(len(self.outbox()), 1)
+
     def test_worker_backs_off_and_keeps_client_binding(self):
         self.finish(self.start())
         self.post("/logout")
